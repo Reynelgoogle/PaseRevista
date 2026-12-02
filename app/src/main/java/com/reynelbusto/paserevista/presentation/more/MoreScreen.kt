@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -335,7 +336,7 @@ fun MoreScreen(container: AppContainer) {
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         pendingRestore = null
                         scope.launch {
@@ -349,7 +350,10 @@ fun MoreScreen(container: AppContainer) {
                             }
                         }
                     },
-                ) { Text("Restaurar", color = MaterialTheme.colorScheme.error) }
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("Restaurar") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRestore = null }) { Text("Cancelar") }

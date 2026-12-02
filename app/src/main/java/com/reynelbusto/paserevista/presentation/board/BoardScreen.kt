@@ -108,8 +108,11 @@ import com.reynelbusto.paserevista.domain.model.ProcedureState
 import com.reynelbusto.paserevista.domain.usecase.BoardItem
 import com.reynelbusto.paserevista.presentation.components.AddProcedureDialog
 import com.reynelbusto.paserevista.presentation.components.DatePickerField
+import com.reynelbusto.paserevista.presentation.components.DialogShape28
 import com.reynelbusto.paserevista.presentation.components.EmptyState
+import com.reynelbusto.paserevista.presentation.components.ExpressiveDialogTitle
 import com.reynelbusto.paserevista.presentation.components.TimePickerField
+import com.reynelbusto.paserevista.presentation.components.mapsPrimaryColors
 import com.reynelbusto.paserevista.presentation.theme.ClinicalStable
 import com.reynelbusto.paserevista.presentation.theme.ClinicalWatch
 import com.reynelbusto.paserevista.presentation.theme.MapsBlue
@@ -341,7 +344,14 @@ private fun ScheduleProcedureDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Programar") },
+        shape = DialogShape28,
+        title = {
+            ExpressiveDialogTitle(
+                icon = Icons.Filled.CalendarMonth,
+                iconColor = MapsBlue,
+                title = "Programar",
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -350,7 +360,7 @@ private fun ScheduleProcedureDialog(
                     fontWeight = FontWeight.SemiBold,
                 )
                 DatePickerField(
-                    label = "Fecha",
+                    label = "Fecha *",
                     isoDate = date,
                     onSelect = { date = it },
                 )
@@ -359,14 +369,22 @@ private fun ScheduleProcedureDialog(
                     time = time,
                     onSelect = { time = it },
                 )
+                if (date == null) {
+                    Text(
+                        "Elija una fecha para programar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {
             val picked = date
-            TextButton(
+            Button(
                 enabled = picked != null,
                 onClick = { if (picked != null) onConfirm(picked, time) },
-            ) { Text("Programar", color = MapsBlue) }
+                colors = mapsPrimaryColors(),
+            ) { Text("Programar") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancelar") }

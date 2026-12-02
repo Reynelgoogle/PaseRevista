@@ -412,12 +412,14 @@ fun CaseCardView(
                     OutlinedTextField(
                         value = newLabel,
                         onValueChange = { newLabel = it },
-                        label = { Text("Nombre del apartado") },
+                        label = { Text("Nombre del apartado *") },
+                        isError = newLabel.isBlank(),
+                        supportingText = { if (newLabel.isBlank()) Text("Escriba el nombre del apartado.") },
                     )
                     OutlinedTextField(
                         value = newValue,
                         onValueChange = { newValue = it },
-                        label = { Text("Valor") },
+                        label = { Text("Valor (opcional)") },
                     )
                 }
             },
@@ -438,7 +440,7 @@ fun CaseCardView(
                     TextButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Eliminar")
                     }
-                    TextButton(onClick = { renameField = null }) { Text("Cerrar") }
+                    TextButton(onClick = { renameField = null }) { Text("Cancelar") }
                 }
             },
         )
@@ -496,11 +498,11 @@ fun CaseCardView(
                 }
             },
             dismissButton = {
-                Button(
-                    onClick = { showShareChoice = false; onShare(true) },
-                    colors = mapsPrimaryColors(),
-                ) {
-                    Text("Completa")
+                Row {
+                    TextButton(onClick = { showShareChoice = false; onShare(true) }) {
+                        Text("Completa", color = MapsBlue)
+                    }
+                    TextButton(onClick = { showShareChoice = false }) { Text("Cancelar") }
                 }
             },
         )
@@ -677,7 +679,7 @@ fun EditFieldsDialog(
             ) {
                 OutlinedTextField(
                     value = diagnosis, onValueChange = { diagnosis = it },
-                    label = { Text("Diagnóstico") },
+                    label = { Text("Diagnóstico (opcional)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val suggestions = recentDiagnoses.filter { it.isNotBlank() && it != diagnosis }
@@ -692,19 +694,19 @@ fun EditFieldsDialog(
                     }
                 }
                 OptionField(
-                    label = "Proceder programado",
+                    label = "Proceder programado (opcional)",
                     options = ClinicalOptions.PROCEDURES,
                     value = procedure,
                     onValueChange = { procedure = it },
                 )
                 OptionField(
-                    label = "Estado actual",
+                    label = "Estado actual (opcional)",
                     options = ClinicalOptions.CURRENT_STATES,
                     value = state,
                     onValueChange = { state = it },
                 )
                 OptionField(
-                    label = "Antibiótico",
+                    label = "Antibiótico (opcional)",
                     options = ClinicalOptions.ANTIBIOTICS,
                     value = antibiotic,
                     onValueChange = { antibiotic = it },
@@ -767,6 +769,7 @@ fun PatientDataDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Orden canónico: identidad → qué → clasificación → dónde → nota.
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
                     label = { Text("Nombre completo (opcional)") },
@@ -779,17 +782,17 @@ fun PatientDataDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
+                OutlinedTextField(
+                    value = dx, onValueChange = { dx = it },
+                    label = { Text("Diagnóstico principal (opcional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 OptionField(
                     label = "Grupo sanguíneo (opcional)",
                     options = ClinicalOptions.BLOOD_GROUPS,
                     value = group,
                     onValueChange = { group = it },
                     allowOther = false,
-                )
-                OutlinedTextField(
-                    value = allergies, onValueChange = { allergies = it },
-                    label = { Text("Alergias (opcional)") },
-                    modifier = Modifier.fillMaxWidth(),
                 )
                 SexSegmentedButton(selected = sex, onSelect = { sex = it })
                 OutlinedTextField(
@@ -798,16 +801,15 @@ fun PatientDataDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = dx, onValueChange = { dx = it },
-                    label = { Text("Diagnóstico principal (opcional)") },
+                    value = allergies, onValueChange = { allergies = it },
+                    label = { Text("Alergias (opcional)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Fuera de servicio", modifier = Modifier.weight(1f))
-                    TextButton(onClick = { outOfService = !outOfService }) {
-                        Text(if (outOfService) "Sí" else "No")
-                    }
-                }
+                SwitchField(
+                    label = "Fuera de servicio",
+                    checked = outOfService,
+                    onCheckedChange = { outOfService = it },
+                )
             }
         },
         confirmButton = {
@@ -849,11 +851,13 @@ fun CustomFieldDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = label, onValueChange = { label = it },
-                    label = { Text("Nombre del apartado (ej. Alergias)") },
+                    label = { Text("Nombre del apartado *") },
+                    isError = label.isBlank(),
+                    supportingText = { if (label.isBlank()) Text("Escriba el nombre del apartado.") },
                 )
                 OutlinedTextField(
                     value = value, onValueChange = { value = it },
-                    label = { Text("Valor") },
+                    label = { Text("Valor (opcional)") },
                 )
             }
         },
@@ -862,7 +866,7 @@ fun CustomFieldDialog(
                 onClick = { onConfirm(label, value) },
                 enabled = label.isNotBlank(),
                 colors = mapsPrimaryColors(),
-            ) { Text("Añadir") }
+            ) { Text("Crear") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )

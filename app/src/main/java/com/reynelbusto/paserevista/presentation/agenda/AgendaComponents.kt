@@ -360,6 +360,7 @@ fun NoteEditDialog(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
+                label = { Text("Nota del día (opcional)") },
                 placeholder = { Text("Ej.: hoy faltó el anestesista") },
                 modifier = Modifier.fillMaxWidth(),
             )

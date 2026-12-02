@@ -370,6 +370,12 @@ fun AgendaScreen(container: AppContainer) {
                     confirm.blockingPendings.forEach { p ->
                         Text("• ${p.displayDescription()}", modifier = Modifier.padding(top = 4.dp))
                     }
+                    Text(
+                        "Si ya están hechos, cancele y márquelos como hechos primero.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
             },
             confirmButton = {

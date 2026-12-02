@@ -232,6 +232,7 @@ private fun QuickDetailScreen(cardId: String, onClose: () -> Unit) {
                     }
                 }
                 // Campo inline para añadir pendiente.
+                // Valores por defecto visibles: tipo General, prioridad P3, sin fecha.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
@@ -240,6 +241,9 @@ private fun QuickDetailScreen(cardId: String, onClose: () -> Unit) {
                         value = newPending,
                         onValueChange = { newPending = it },
                         label = { Text("Añadir pendiente…") },
+                        supportingText = {
+                            Text("Se crea como General · P3 · sin fecha.")
+                        },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -264,7 +268,7 @@ private fun QuickDetailScreen(cardId: String, onClose: () -> Unit) {
                             }
                         },
                         colors = mapsPrimaryColors(),
-                    ) { Text("＋") }
+                    ) { Text("Crear") }
                 }
 
                 HorizontalDivider()

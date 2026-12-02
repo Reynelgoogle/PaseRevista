@@ -175,20 +175,20 @@ fun AddPendingDialog(
                 Text("Prioridad", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 PriorityPicker(priority, { priority = it })
                 DatePickerField(
-                    label = "Fecha objetivo",
+                    label = "Fecha objetivo (opcional)",
                     isoDate = dueDate.ifBlank { null },
                     onSelect = { dueDate = it ?: "" },
                 )
                 OutlinedTextField(
                     value = assignee,
                     onValueChange = { assignee = it },
-                    label = { Text("Responsable") },
+                    label = { Text("Responsable (opcional)") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
                 if (type == PendingType.INTERCONSULTATION) {
                     OptionField(
-                        label = "Servicio destino",
+                        label = "Servicio destino *",
                         options = ClinicalOptions.INTERCONSULT_SERVICES,
                         value = serviceDest.ifBlank { null },
                         onValueChange = { serviceDest = it ?: "" },
@@ -196,8 +196,19 @@ fun AddPendingDialog(
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("Motivo de interconsulta") },
+                        label = { Text("Motivo de interconsulta (opcional)") },
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                // Validación visible: el motivo, no solo el botón deshabilitado.
+                if (!valid) {
+                    Text(
+                        text = when {
+                            patientId == null -> "Elija un paciente para crear el pendiente."
+                            else -> "La interconsulta exige un servicio destino."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
@@ -254,10 +265,10 @@ fun AddTreatmentDialog(onDismiss: () -> Unit, onConfirm: (TreatmentFormData) -> 
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = drug, onValueChange = { drug = it }, label = { Text("Medicamento *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = dose, onValueChange = { dose = it }, label = { Text("Dosis *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = route, onValueChange = { route = it }, label = { Text("Vía") }, placeholder = { Text("Ej.: IV, VO, IM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = frequency, onValueChange = { frequency = it }, label = { Text("Frecuencia") }, placeholder = { Text("Ej.: cada 8 h") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = drug, onValueChange = { drug = it }, label = { Text("Medicamento *") }, modifier = Modifier.fillMaxWidth(), singleLine = true, isError = drug.isBlank(), supportingText = { if (drug.isBlank()) Text("Escriba el medicamento.") })
+                OutlinedTextField(value = dose, onValueChange = { dose = it }, label = { Text("Dosis *") }, modifier = Modifier.fillMaxWidth(), singleLine = true, isError = dose.isBlank(), supportingText = { if (dose.isBlank()) Text("Escriba la dosis.") })
+                OutlinedTextField(value = route, onValueChange = { route = it }, label = { Text("Vía (opcional)") }, placeholder = { Text("Ej.: IV, VO, IM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = frequency, onValueChange = { frequency = it }, label = { Text("Frecuencia (opcional)") }, placeholder = { Text("Ej.: cada 8 h") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             }
         },
         confirmButton = {
@@ -265,7 +276,7 @@ fun AddTreatmentDialog(onDismiss: () -> Unit, onConfirm: (TreatmentFormData) -> 
                 onClick = { onConfirm(TreatmentFormData(drug.trim(), dose.trim(), route.trim(), frequency.trim())) },
                 enabled = valid,
                 colors = mapsPrimaryColors(),
-            ) { Text("Iniciar") }
+            ) { Text("Crear") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
@@ -299,15 +310,17 @@ fun AddDeviceDialog(onDismiss: () -> Unit, onConfirm: (DeviceFormData) -> Unit) 
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeviceKind.entries.forEach { k ->
-                        FilterChip(
-                            selected = kind == k,
-                            onClick = { kind = k },
-                            label = { Text(labels[k] ?: k.name) },
-                        )
-                    }
-                }
+                // 6 opciones: desplegable, no FilterChip (solo hasta 4).
+                // Conjunto cerrado (ya incluye "Otro"): sin "Otro…" extra.
+                OptionField(
+                    label = "Dispositivo *",
+                    options = DeviceKind.entries.map { labels[it] ?: it.name },
+                    value = labels[kind],
+                    onValueChange = { selected ->
+                        labels.entries.firstOrNull { it.value == selected }?.key?.let { kind = it }
+                    },
+                    allowOther = false,
+                )
                 OutlinedTextField(
                     value = label, onValueChange = { label = it },
                     label = { Text("Etiqueta (opcional)") },
@@ -320,7 +333,7 @@ fun AddDeviceDialog(onDismiss: () -> Unit, onConfirm: (DeviceFormData) -> Unit) 
             Button(
                 onClick = { onConfirm(DeviceFormData(kind, label.ifBlank { null })) },
                 colors = mapsPrimaryColors(),
-            ) { Text("Registrar") }
+            ) { Text("Crear") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
@@ -363,19 +376,28 @@ fun AddResultDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ResultType.entries.forEach { t ->
-                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(labels[t] ?: t.name) })
-                    }
-                }
-                DatePickerField(
-                    label = "Fecha del resultado",
-                    isoDate = resultDate.ifBlank { null },
-                    onSelect = { resultDate = it ?: defaultDate },
-                )
+                // Orden canónico: qué (resumen) → clasificación (tipo) → cuándo → detalle.
                 OutlinedTextField(
                     value = summary, onValueChange = { summary = it },
                     label = { Text("Resumen *") }, modifier = Modifier.fillMaxWidth(),
+                    isError = summary.isBlank(),
+                    supportingText = { if (summary.isBlank()) Text("Escriba el resumen del resultado.") },
+                )
+                // 5 opciones: desplegable, no FilterChip (solo hasta 4).
+                // Conjunto cerrado (ya incluye "Otro"): sin "Otro…" extra.
+                OptionField(
+                    label = "Tipo",
+                    options = ResultType.entries.map { labels[it] ?: it.name },
+                    value = labels[type],
+                    onValueChange = { selected ->
+                        labels.entries.firstOrNull { it.value == selected }?.key?.let { type = it }
+                    },
+                    allowOther = false,
+                )
+                DatePickerField(
+                    label = "Fecha del resultado *",
+                    isoDate = resultDate.ifBlank { null },
+                    onSelect = { resultDate = it ?: defaultDate },
                 )
                 OutlinedTextField(
                     value = detail, onValueChange = { detail = it },
@@ -390,7 +412,7 @@ fun AddResultDialog(
                 },
                 enabled = valid,
                 colors = mapsPrimaryColors(),
-            ) { Text("Registrar") }
+            ) { Text("Crear") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
@@ -437,12 +459,20 @@ fun AddProcedureDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Orden canónico: identidad → qué → clasificación → cuándo → nota.
                 if (preselectedPatientId == null) {
                     PatientPicker(patients, patientId, { patientId = it })
                 }
-                OutlinedTextField(value = kind, onValueChange = { kind = it }, label = { Text("Procedimiento *") }, modifier = Modifier.fillMaxWidth())
+                OptionField(
+                    label = "Procedimiento *",
+                    options = ClinicalOptions.PROCEDURES,
+                    value = kind.ifBlank { null },
+                    onValueChange = { kind = it ?: "" },
+                )
+                Text("Prioridad", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                PriorityPicker(priority, { priority = it })
                 DatePickerField(
-                    label = "Fecha",
+                    label = "Fecha (opcional)",
                     isoDate = date.ifBlank { null },
                     onSelect = { date = it ?: "" },
                 )
@@ -451,9 +481,18 @@ fun AddProcedureDialog(
                     time = time.ifBlank { null },
                     onSelect = { time = it ?: "" },
                 )
-                Text("Prioridad", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                PriorityPicker(priority, { priority = it })
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Nota (opcional)") }, modifier = Modifier.fillMaxWidth())
+                // Validación visible: el motivo, no solo el botón deshabilitado.
+                if (!valid) {
+                    Text(
+                        text = when {
+                            patientId == null -> "Elija un paciente para agendar el procedimiento."
+                            else -> "Elija un procedimiento de la lista o escriba otro."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {

@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +51,10 @@ import androidx.compose.ui.unit.dp
 import com.reynelbusto.paserevista.core.IsoDate
 import com.reynelbusto.paserevista.domain.model.BoardColumn
 import com.reynelbusto.paserevista.domain.usecase.BoardItem
+import com.reynelbusto.paserevista.presentation.components.DialogShape28
+import com.reynelbusto.paserevista.presentation.components.ExpressiveDialogTitle
 import com.reynelbusto.paserevista.presentation.components.TintedCircleIcon
+import com.reynelbusto.paserevista.presentation.components.mapsPrimaryColors
 import com.reynelbusto.paserevista.presentation.theme.MapsBlue
 import com.reynelbusto.paserevista.presentation.theme.TextPrimary
 import java.time.LocalDate
@@ -83,6 +88,8 @@ fun BoardCalendarView(
     var weekAnchorIso by rememberSaveable { mutableStateOf(todayIso) }
     var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
     var sheetIso by rememberSaveable { mutableStateOf<String?>(null) }
+    // Reprogramación pendiente de confirmación explícita (no se aplica al tocar).
+    var pendingReschedule by remember { mutableStateOf<Pair<BoardItem, IsoDate>?>(null) }
     val selectedKey: IsoDate = selectedIso
 
     fun shiftMonth(delta: Int) {
@@ -245,7 +252,7 @@ fun BoardCalendarView(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TextButton(
-                        onClick = { onReschedule(item.procedure.id, selectedKey) },
+                        onClick = { pendingReschedule = item to selectedKey },
                         modifier = Modifier.align(Alignment.End),
                     ) {
                         Text("Programar el ${dayTitle(selectedKey)}")
@@ -302,6 +309,41 @@ fun BoardCalendarView(
                 }
             }
         }
+    }
+
+    // Confirmación explícita antes de reprogramar: fecha elegida visible.
+    val rescheduleTarget = pendingReschedule
+    if (rescheduleTarget != null) {
+        val (item, targetDate) = rescheduleTarget
+        AlertDialog(
+            onDismissRequest = { pendingReschedule = null },
+            shape = DialogShape28,
+            title = {
+                ExpressiveDialogTitle(
+                    icon = Icons.Filled.CalendarMonth,
+                    iconColor = MapsBlue,
+                    title = "Programar procedimiento",
+                )
+            },
+            text = {
+                Text(
+                    "«${item.procedure.kind}» — ${item.displayName} " +
+                        "se programará el ${dayTitle(targetDate)}.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingReschedule = null
+                        onReschedule(item.procedure.id, targetDate)
+                    },
+                    colors = mapsPrimaryColors(),
+                ) { Text("Programar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReschedule = null }) { Text("Cancelar") }
+            },
+        )
     }
 }
 

@@ -47,9 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.reynelbusto.paserevista.PaseRevistaApp
+import com.reynelbusto.paserevista.domain.model.ClinicalOptions
 import com.reynelbusto.paserevista.domain.model.PatientState
 import com.reynelbusto.paserevista.domain.usecase.CaseCardPatch
 import com.reynelbusto.paserevista.domain.usecase.DEFAULT_SERVICE_ID
+import com.reynelbusto.paserevista.presentation.components.OptionField
 import com.reynelbusto.paserevista.presentation.components.TintedCircleIcon
 import com.reynelbusto.paserevista.presentation.components.mapsPrimaryColors
 import com.reynelbusto.paserevista.presentation.theme.MapsBlue
@@ -224,6 +226,9 @@ private fun QuickAddScreen(
                     value = bed,
                     onValueChange = { bed = it },
                     label = { Text("Cama (opcional)") },
+                    supportingText = {
+                        Text("Si la deja vacía, se asigna la primera libre.")
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -240,12 +245,11 @@ private fun QuickAddScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = procedure,
-                    onValueChange = { procedure = it },
-                    label = { Text("Proceder programado (opcional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                OptionField(
+                    label = "Proceder programado (opcional)",
+                    options = ClinicalOptions.PROCEDURES,
+                    value = procedure.ifBlank { null },
+                    onValueChange = { procedure = it ?: "" },
                 )
                 Row(
                     horizontalArrangement = Arrangement.End,
@@ -257,7 +261,7 @@ private fun QuickAddScreen(
                         onClick = { onSave(bed, diagnosis, procedure) },
                         colors = mapsPrimaryColors(),
                     ) {
-                        Text("Guardar")
+                        Text("Crear")
                     }
                 }
             }

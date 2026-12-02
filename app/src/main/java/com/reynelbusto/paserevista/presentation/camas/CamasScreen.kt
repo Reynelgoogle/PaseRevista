@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reynelbusto.paserevista.di.AppContainer
@@ -244,6 +246,12 @@ fun CamasScreen(
                     confirm.blockingPendings.forEach { p ->
                         Text("• ${p.displayDescription()}", modifier = Modifier.padding(top = 4.dp))
                     }
+                    Text(
+                        "Si ya están hechos, cancele y márquelos como hechos primero.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
             },
             confirmButton = {
@@ -281,9 +289,12 @@ fun AddBedDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
             OutlinedTextField(
                 value = bed,
                 onValueChange = { bed = it },
-                label = { Text("Número de cama") },
+                label = { Text("Número de cama *") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
+                isError = bed.isBlank(),
+                supportingText = { if (bed.isBlank()) Text("Escriba el número de cama.") },
             )
         },
         confirmButton = {
@@ -291,7 +302,7 @@ fun AddBedDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
                 onClick = { onConfirm(bed) },
                 enabled = bed.isNotBlank(),
                 colors = mapsPrimaryColors(),
-            ) { Text("Añadir") }
+            ) { Text("Crear") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
