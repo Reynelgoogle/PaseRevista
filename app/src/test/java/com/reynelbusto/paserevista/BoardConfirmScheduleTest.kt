@@ -66,7 +66,7 @@ private object ConfirmPatients : PatientRepository {
     override suspend fun createPatient(patient: Patient): String = patient.id
     override suspend fun updatePatient(patient: Patient) {}
     override suspend fun getActivePatients(serviceId: String): List<Patient> = emptyList()
-    override fun findByHc(serviceId: String, hcNumber: String): Patient? = null
+    override suspend fun findByHc(serviceId: String, hcNumber: String): Patient? = null
     override suspend fun delete(id: String) {}
 }
 

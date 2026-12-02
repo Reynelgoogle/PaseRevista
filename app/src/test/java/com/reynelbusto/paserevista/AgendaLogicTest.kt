@@ -210,6 +210,8 @@ class AgendaLogicTest {
             serviceId = "s1",
             admissionDate = "2026-10-08",
             mainDiagnosis = mainDiagnosis,
+            createdAt = 1L,
+            updatedAt = 1L,
         ),
         openPendings = emptyList(),
         customFields = emptyList(),
