@@ -84,10 +84,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -337,7 +337,7 @@ private fun ScheduleProcedureDialog(
     val todayIso: IsoDate =
         remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
     var date by remember(item.procedure.id) {
-        mutableStateOf(item.procedure.scheduledDate?.takeIf { it.isNotBlank() } ?: todayIso)
+        mutableStateOf<IsoDate?>(item.procedure.scheduledDate?.takeIf { it.isNotBlank() } ?: todayIso)
     }
     var time by remember(item.procedure.id) {
         mutableStateOf(item.procedure.scheduledTime)
@@ -667,7 +667,7 @@ private fun DayDots(
  * (`boundsInRoot` / `localToRoot`): el hit-test de columnas y el fantasma
  * usan el mismo sistema.
  */
-private class BoardDragState {
+internal class BoardDragState {
     /** Tarjeta que se arrastra, o null si no hay arrastre. */
     var dragging by mutableStateOf<BoardItem?>(null)
         private set
@@ -987,7 +987,7 @@ private fun BoardPagerView(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .onSizeChanged { pagerWidthPx = it.width },
+                .onGloballyPositioned { pagerWidthPx = it.size.width },
         ) { page ->
             val (column, items) = pages[page]
             LazyColumn(

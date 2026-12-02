@@ -458,7 +458,7 @@ fun AgendaCalendarView(
     fun selectDay(key: IsoDate) {
         selectedIso = key
         val journey = journeyByDate[key]
-        if (journey != null) onJumpToDay(journey.id) else sheetIso = key
+        if (journey != null) onJumpToDay(journey.journeyId) else sheetIso = key
     }
 
     LazyColumn(
