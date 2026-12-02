@@ -110,6 +110,13 @@ dependencies {
 
     implementation(libs.androidx.navigation.compose)
 
+    // ui-android 1.12.1 y navigation 2.10.2 piden activity-ktx 1.7.x, pero sus
+    // clases ya viven en activity 1.13.0: sin alinearlo, checkDebugDuplicateClasses
+    // falla por clases duplicadas. activity-ktx 1.13.0 es un AAR vacío.
+    constraints {
+        implementation(libs.androidx.activity.ktx)
+    }
+
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
