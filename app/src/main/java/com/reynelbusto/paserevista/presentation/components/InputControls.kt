@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -198,5 +202,68 @@ fun DatePickerField(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+}
+
+/** Campo de hora con TimePicker (24 h). Guarda "HH:mm". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimePickerField(
+    label: String,
+    time: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var show by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = time ?: "",
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(label) },
+        placeholder = { Text("Opcional") },
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (time != null) {
+                    IconButton(onClick = { onSelect(null) }) {
+                        Icon(Icons.Filled.Clear, contentDescription = "Limpiar hora")
+                    }
+                }
+                IconButton(onClick = { show = true }) {
+                    Icon(Icons.Filled.AccessTime, contentDescription = "Elegir hora")
+                }
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { show = true },
+        singleLine = true,
+    )
+    if (show) {
+        val (initHour, initMinute) = remember(time) {
+            time?.split(":")?.let { parts ->
+                val h = parts.getOrNull(0)?.toIntOrNull() ?: 8
+                val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                h to m
+            } ?: (8 to 0)
+        }
+        val pickerState = rememberTimePickerState(
+            initialHour = initHour,
+            initialMinute = initMinute,
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { show = false },
+            shape = RoundedCornerShape(28.dp),
+            confirmButton = {
+                TextButton(onClick = {
+                    onSelect("%02d:%02d".format(pickerState.hour, pickerState.minute))
+                    show = false
+                }) { Text("Aceptar", color = MapsBlue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { show = false }) { Text("Cancelar") }
+            },
+            text = { TimePicker(state = pickerState) },
+        )
     }
 }
