@@ -444,6 +444,32 @@ class BoardUseCase(
     }
 
     /**
+     * Confirma "Programar" desde la tarjeta Propuesto: mueve a Programado
+     * y fija fecha y hora en una sola escritura. La hora es opcional
+     * (null/vacía = sin hora). No toca `performedAt`: solo se sella al
+     * caer en Realizado ([moveTo]).
+     */
+    suspend fun confirmSchedule(procedureId: String, date: IsoDate, time: String?) =
+        unitOfWork.atomic {
+            val procedure =
+                procedures.getProcedure(procedureId) ?: error("Procedimiento no encontrado")
+            val cleanTime = time?.ifBlank { null }
+            procedures.update(
+                procedure.copy(
+                    status = ProcedureState.PREPARATION,
+                    scheduledDate = date,
+                    scheduledTime = cleanTime,
+                    updatedAt = clock.nowMillis(),
+                ),
+            )
+            history.log(
+                procedure.patientId, procedure.journeyId,
+                "En pizarra: ${procedure.kind} → Programado para $date" +
+                    (cleanTime?.let { " $it" } ?: ""),
+            )
+        }
+
+    /**
      * Crea un procedimiento desde el diálogo de la pizarra (FAB +).
      * Con fecha → Programado; sin fecha → Propuesto.
      * La pizarra se refresca sola vía [observeBoard].

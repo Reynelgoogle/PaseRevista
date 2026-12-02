@@ -80,12 +80,17 @@ fun PatientPicker(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PriorityPicker(selected: ClinicalPriority, onSelect: (ClinicalPriority) -> Unit) {
+    val labels = mapOf(
+        ClinicalPriority.P1 to "P1 · Alta",
+        ClinicalPriority.P2 to "P2 · Media",
+        ClinicalPriority.P3 to "P3 · Baja",
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ClinicalPriority.entries.forEach { p ->
             FilterChip(
                 selected = selected == p,
                 onClick = { onSelect(p) },
-                label = { Text(p.name) },
+                label = { Text(labels[p] ?: p.name) },
             )
         }
     }
@@ -363,10 +368,10 @@ fun AddResultDialog(
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(labels[t] ?: t.name) })
                     }
                 }
-                OutlinedTextField(
-                    value = resultDate, onValueChange = { resultDate = it },
-                    label = { Text("Fecha del resultado (aaaa-mm-dd)") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                DatePickerField(
+                    label = "Fecha del resultado",
+                    isoDate = resultDate.ifBlank { null },
+                    onSelect = { resultDate = it ?: defaultDate },
                 )
                 OutlinedTextField(
                     value = summary, onValueChange = { summary = it },
@@ -436,8 +441,16 @@ fun AddProcedureDialog(
                     PatientPicker(patients, patientId, { patientId = it })
                 }
                 OutlinedTextField(value = kind, onValueChange = { kind = it }, label = { Text("Procedimiento *") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Fecha (aaaa-mm-dd)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Hora (opcional)") }, placeholder = { Text("Ej.: 08:30") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                DatePickerField(
+                    label = "Fecha",
+                    isoDate = date.ifBlank { null },
+                    onSelect = { date = it ?: "" },
+                )
+                TimePickerField(
+                    label = "Hora (opcional)",
+                    time = time.ifBlank { null },
+                    onSelect = { time = it ?: "" },
+                )
                 Text("Prioridad", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 PriorityPicker(priority, { priority = it })
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Nota (opcional)") }, modifier = Modifier.fillMaxWidth())

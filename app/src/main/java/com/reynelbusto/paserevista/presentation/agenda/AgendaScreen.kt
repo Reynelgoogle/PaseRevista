@@ -61,6 +61,7 @@ import com.reynelbusto.paserevista.presentation.components.CaseCardView
 import com.reynelbusto.paserevista.presentation.components.DialogShape28
 import com.reynelbusto.paserevista.presentation.components.EmptyState
 import com.reynelbusto.paserevista.presentation.components.ExpressiveDialogTitle
+import com.reynelbusto.paserevista.presentation.components.FloatingSearchBar
 import com.reynelbusto.paserevista.presentation.components.TintedCircleIcon
 import com.reynelbusto.paserevista.presentation.components.mapsPrimaryColors
 import com.reynelbusto.paserevista.presentation.theme.ClinicalWatch
@@ -88,15 +89,41 @@ fun AgendaScreen(container: AppContainer) {
     }
     // Diálogo de nota del día: qué jornada se está editando.
     var noteTarget by remember { mutableStateOf<AgendaDaySection?>(null) }
+    // Salto desde el calendario: jornada destino (se resuelve al volver
+    // al timeline con la búsqueda limpia).
+    var jumpTarget by remember { mutableStateOf<String?>(null) }
+
+    // Secciones visibles en el timeline (con el buscador aplicado).
+    val displaySections = remember(state.sections, state.query) {
+        filterAgendaSections(state.sections, state.query)
+    }
 
     // Índice Lazy de la cabecera de cada día (para la tira de fechas).
     // Orden por día: cabecera(1) + nota(1) + ["Lo que pasó"(1) + eventos] + camas.
-    val dayIndices = remember(state.sections) {
+    val dayIndices = remember(displaySections) {
+        computeDayIndices(
+            displaySections.map {
+                DayLayout(it.journeyId, it.events.isNotEmpty(), it.events.size, it.rows.size)
+            },
+        )
+    }
+    // Índices sobre las secciones sin filtrar: destino del salto del calendario.
+    val allDayIndices = remember(state.sections) {
         computeDayIndices(
             state.sections.map {
                 DayLayout(it.journeyId, it.events.isNotEmpty(), it.events.size, it.rows.size)
             },
         )
+    }
+
+    // Salto del calendario: al estar en el timeline y sin búsqueda, baja
+    // hasta el día destino.
+    LaunchedEffect(jumpTarget, state.view, state.query, state.sections) {
+        val target = jumpTarget ?: return@LaunchedEffect
+        if (state.view != AgendaView.TIMELINE || state.query.isNotEmpty()) return@LaunchedEffect
+        val index = allDayIndices[target] ?: return@LaunchedEffect
+        listState.animateScrollToItem(index)
+        jumpTarget = null
     }
 
     fun shareText(text: String) {
@@ -131,20 +158,31 @@ fun AgendaScreen(container: AppContainer) {
                         }
                     },
                 )
-                if (state.sections.isNotEmpty()) {
-                    DateStrip(
-                        sections = state.sections,
-                        dayIndices = dayIndices,
-                        onSelectDay = { index ->
-                            scope.launch { listState.animateScrollToItem(index) }
-                        },
-                    )
+                AgendaViewSelector(
+                    view = state.view,
+                    onSelect = { vm.setView(it) },
+                )
+                if (state.view == AgendaView.TIMELINE) {
+                    if (state.sections.isNotEmpty()) {
+                        DateStrip(
+                            sections = displaySections,
+                            dayIndices = dayIndices,
+                            onSelectDay = { index ->
+                                scope.launch { listState.animateScrollToItem(index) }
+                            },
+                        )
+                        FloatingSearchBar(
+                            query = state.query,
+                            onQuery = { vm.setQuery(it) },
+                            placeholder = "Buscar cama, paciente, diagnóstico",
+                        )
+                    }
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (showTodayFab) {
+            if (state.view == AgendaView.TIMELINE && showTodayFab) {
                 FloatingActionButton(onClick = {
                     scope.launch { listState.animateScrollToItem(0) }
                 }) {
@@ -165,11 +203,43 @@ fun AgendaScreen(container: AppContainer) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) { CircularProgressIndicator() }
 
+            state.view == AgendaView.CALENDAR -> AgendaCalendarView(
+                sections = state.sections,
+                dueItems = state.dueItems,
+                todayIso = state.todayIso,
+                onJumpToDay = { journeyId ->
+                    vm.setQuery("")
+                    vm.setView(AgendaView.TIMELINE)
+                    jumpTarget = journeyId
+                },
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+            )
+
+            state.view == AgendaView.TODAY -> AgendaTodayView(
+                dueItems = state.dueItems,
+                todayIso = state.todayIso,
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+            )
+
             state.sections.isEmpty() && state.error != null -> EmptyState(
                 title = "No se pudo cargar",
                 message = state.error ?: "Error al cargar",
                 actionLabel = "Reintentar",
                 onAction = { vm.retry() },
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+            )
+
+            displaySections.isEmpty() && state.query.isNotBlank() -> EmptyState(
+                title = "Sin coincidencias",
+                message = "Nada coincide con «${state.query}» en la agenda.",
+                actionLabel = "Limpiar búsqueda",
+                onAction = { vm.setQuery("") },
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize(),
@@ -191,7 +261,7 @@ fun AgendaScreen(container: AppContainer) {
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                state.sections.forEach { section ->
+                displaySections.forEach { section ->
                     // Cabecera de Reynel: título + resumen + compartir + "Corregir día".
                     item(key = "day-${section.journeyId}") {
                         DayHeader(

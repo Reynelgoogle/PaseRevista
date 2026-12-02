@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.reynelbusto.paserevista.core.IsoDate
 import com.reynelbusto.paserevista.domain.model.BoardColumn
+import com.reynelbusto.paserevista.domain.usecase.BoardItem
 import com.reynelbusto.paserevista.presentation.components.TintedCircleIcon
 import com.reynelbusto.paserevista.presentation.theme.MapsBlue
 import com.reynelbusto.paserevista.presentation.theme.TextPrimary
@@ -60,7 +61,7 @@ private val ISO: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
  * Vista Calendario de la pizarra: ya no es un póster. Rejilla mensual o
  * semanal (lunes primero), con puntos/conteos por día. Tocar un día abre
  * su detalle en una hoja inferior; los "Sin fecha programada" se programan
- * tocando el día destino. Sin drag&drop por decisión explícita.
+ * tocando el día destino. El arrastre long-press vive en el Panel, no aquí.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +69,7 @@ fun BoardCalendarView(
     state: BoardUiState,
     onMove: (String, BoardColumn) -> Unit,
     onReschedule: (String, IsoDate) -> Unit,
+    onScheduleClick: (BoardItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val all = remember(state) { state.proposed + state.scheduled + state.done }
@@ -239,6 +241,7 @@ fun BoardCalendarView(
                     ProcedureCard(
                         item = item,
                         onMove = onMove,
+                        onScheduleClick = onScheduleClick,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TextButton(
@@ -292,6 +295,7 @@ fun BoardCalendarView(
                         ProcedureCard(
                             item = item,
                             onMove = onMove,
+                            onScheduleClick = onScheduleClick,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

@@ -1,6 +1,7 @@
 package com.reynelbusto.paserevista.presentation.board
 
 import com.reynelbusto.paserevista.core.IsoDate
+import com.reynelbusto.paserevista.domain.model.BoardColumn
 import com.reynelbusto.paserevista.domain.usecase.BoardItem
 import java.time.LocalDate
 import java.time.Month
@@ -60,6 +61,24 @@ fun dayTitle(iso: IsoDate): String {
     val month = d.month.getDisplayName(TextStyle.FULL, ES)
     return "${d.dayOfMonth} de $month"
 }
+
+/**
+ * Fecha programada corta para la tarjeta: "12 oct". Mes abreviado en
+ * español, sin punto. Fecha inválida = se devuelve tal cual, nunca revienta.
+ */
+fun shortDateLabel(iso: IsoDate): String {
+    val d = parseIsoDate(iso) ?: return iso
+    val month = d.month.getDisplayName(TextStyle.SHORT, ES).trimEnd('.')
+    return "${d.dayOfMonth} $month"
+}
+
+/**
+ * Destino válido de un arrastre entre columnas (sin reorden dentro de la
+ * columna: el modelo no tiene posición). null si se suelta fuera de
+ * cualquier columna o sobre la columna de origen: no se mueve nada.
+ */
+fun dropTargetFor(from: BoardColumn, target: BoardColumn?): BoardColumn? =
+    if (target == null || target == from) null else target
 
 /**
  * Los 7 días (lunes..domingo) de la semana que contiene [date].

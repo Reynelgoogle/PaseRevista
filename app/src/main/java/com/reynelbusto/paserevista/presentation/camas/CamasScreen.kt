@@ -43,10 +43,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reynelbusto.paserevista.di.AppContainer
 import com.reynelbusto.paserevista.domain.model.displayDescription
+import com.reynelbusto.paserevista.presentation.agenda.filterCardRows
 import com.reynelbusto.paserevista.presentation.components.CaseCardView
 import com.reynelbusto.paserevista.presentation.components.DialogShape28
 import com.reynelbusto.paserevista.presentation.components.EmptyState
 import com.reynelbusto.paserevista.presentation.components.ExpressiveDialogTitle
+import com.reynelbusto.paserevista.presentation.components.FloatingSearchBar
 import com.reynelbusto.paserevista.presentation.components.mapsPrimaryColors
 import com.reynelbusto.paserevista.presentation.theme.ClinicalWatch
 import com.reynelbusto.paserevista.presentation.theme.MapsBlue
@@ -68,6 +70,9 @@ fun CamasScreen(
     val state by vm.uiState.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var showAddBed by remember { mutableStateOf(false) }
+    val displayRows = remember(state.rows, state.query) {
+        filterCardRows(state.rows, state.query)
+    }
 
     fun shareText(text: String) {
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -126,6 +131,14 @@ fun CamasScreen(
             if (state.isRefreshing) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
+            // Buscador: cama, paciente o diagnóstico.
+            if (state.rows.isNotEmpty()) {
+                FloatingSearchBar(
+                    query = state.query,
+                    onQuery = { vm.setQuery(it) },
+                    placeholder = "Buscar cama, paciente, diagnóstico",
+                )
+            }
             when {
                 state.isLoading -> Column(
                     Modifier.fillMaxSize(),
@@ -151,12 +164,20 @@ fun CamasScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
 
+                displayRows.isEmpty() -> EmptyState(
+                    title = "Sin coincidencias",
+                    message = "Nada coincide con «${state.query}».",
+                    actionLabel = "Limpiar búsqueda",
+                    onAction = { vm.setQuery("") },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(state.rows, key = { it.card.id }) { row ->
+                    items(displayRows, key = { it.card.id }) { row ->
                         CaseCardView(
                             row = row,
                             displayName = vm.displayName(row),

@@ -3,9 +3,9 @@ package com.reynelbusto.paserevista.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,8 +43,8 @@ private data class BottomDestination(
 
 private val BOTTOM_DESTINATIONS = listOf(
     BottomDestination(Routes.CAMAS, "Camas", Icons.Filled.Home, PaseRevistaPrimary),
-    BottomDestination(Routes.AGENDA, "Agenda", Icons.Filled.Edit, ClinicalStable),
-    BottomDestination(Routes.BOARD, "Pizarra", Icons.Filled.DateRange, MapsBlue),
+    BottomDestination(Routes.AGENDA, "Agenda", Icons.Filled.DateRange, ClinicalStable),
+    BottomDestination(Routes.BOARD, "Pizarra", Icons.Filled.ViewKanban, MapsBlue),
     BottomDestination(Routes.MORE, "Más", Icons.Filled.MoreVert, TextSecondary),
 )
 

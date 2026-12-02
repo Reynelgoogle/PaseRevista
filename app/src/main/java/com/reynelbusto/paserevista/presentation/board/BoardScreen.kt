@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.reynelbusto.paserevista.core.IsoDate
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +36,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,33 +66,57 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import com.reynelbusto.paserevista.di.AppContainer
 import com.reynelbusto.paserevista.domain.model.BoardColumn
+import com.reynelbusto.paserevista.domain.model.ClinicalPriority
 import com.reynelbusto.paserevista.domain.model.ProcedureState
 import com.reynelbusto.paserevista.domain.usecase.BoardItem
 import com.reynelbusto.paserevista.presentation.components.AddProcedureDialog
+import com.reynelbusto.paserevista.presentation.components.DatePickerField
 import com.reynelbusto.paserevista.presentation.components.EmptyState
+import com.reynelbusto.paserevista.presentation.components.TimePickerField
 import com.reynelbusto.paserevista.presentation.theme.ClinicalStable
 import com.reynelbusto.paserevista.presentation.theme.ClinicalWatch
 import com.reynelbusto.paserevista.presentation.theme.MapsBlue
 import com.reynelbusto.paserevista.presentation.theme.PaseRevistaPrimary
+import com.reynelbusto.paserevista.presentation.theme.PriorityP1
+import com.reynelbusto.paserevista.presentation.theme.PriorityP2
+import com.reynelbusto.paserevista.presentation.theme.PriorityP3
 import com.reynelbusto.paserevista.presentation.theme.TextPrimary
 import com.reynelbusto.paserevista.presentation.theme.TextSecondary
 
@@ -139,6 +169,7 @@ fun BoardScreen(container: AppContainer) {
                 onToggleColumn = vm::toggleColumnFilter,
                 onMove = vm::moveTo,
                 onReschedule = vm::reschedule,
+                onSchedule = vm::confirmSchedule,
                 onAdd = vm::openAddDialog,
                 modifier = Modifier.padding(padding),
             )
@@ -182,12 +213,17 @@ private fun BoardContent(
     onToggleColumn: (BoardColumn) -> Unit,
     onMove: (String, BoardColumn) -> Unit,
     onReschedule: (String, IsoDate) -> Unit,
+    onSchedule: (String, IsoDate, String?) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // rememberSaveable no persiste enums: se guarda el ordinal.
     var viewOrdinal by rememberSaveable { mutableIntStateOf(BoardView.PANEL.ordinal) }
     val view = BoardView.entries[viewOrdinal]
+
+    // Tarjeta esperando fecha/hora en el diálogo "Programar". null = sin
+    // diálogo. Cancelar lo deja en null sin mover nada.
+    var scheduleTarget by remember { mutableStateOf<BoardItem?>(null) }
 
     // El buscador filtra en las tres vistas; la píldora solo donde hay mezcla
     // (en Panel las columnas ya separan por estado).
@@ -244,20 +280,36 @@ private fun BoardContent(
                 BoardView.PANEL -> BoardPanelView(
                     state = queried,
                     onMove = onMove,
+                    onScheduleClick = { scheduleTarget = it },
                     modifier = Modifier.fillMaxSize(),
                 )
                 BoardView.LIST -> BoardListView(
                     state = filtered,
                     onMove = onMove,
+                    onScheduleClick = { scheduleTarget = it },
                     modifier = Modifier.fillMaxSize(),
                 )
                 BoardView.CALENDAR -> BoardCalendarView(
                     state = filtered,
                     onMove = onMove,
                     onReschedule = onReschedule,
+                    onScheduleClick = { scheduleTarget = it },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+        // Diálogo "Programar": fecha (hoy por defecto) + hora opcional.
+        // Confirmar mueve a Programado con fecha y hora; cancelar no mueve nada.
+        val target = scheduleTarget
+        if (target != null) {
+            ScheduleProcedureDialog(
+                item = target,
+                onDismiss = { scheduleTarget = null },
+                onConfirm = { date, time ->
+                    scheduleTarget = null
+                    onSchedule(target.procedure.id, date, time)
+                },
+            )
         }
         // Hoja inferior: resumen del día + FAB para agendar.
         DaySummarySheet(
@@ -267,6 +319,59 @@ private fun BoardContent(
             onAdd = onAdd,
         )
     }
+}
+
+/**
+ * Diálogo "Programar": fecha (hoy por defecto, o la ya programada) y hora
+ * opcional. Sin fecha no se puede confirmar; cancelar no mueve nada.
+ */
+@Composable
+private fun ScheduleProcedureDialog(
+    item: BoardItem,
+    onDismiss: () -> Unit,
+    onConfirm: (IsoDate, String?) -> Unit,
+) {
+    val todayIso: IsoDate =
+        remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
+    var date by remember(item.procedure.id) {
+        mutableStateOf(item.procedure.scheduledDate?.takeIf { it.isNotBlank() } ?: todayIso)
+    }
+    var time by remember(item.procedure.id) {
+        mutableStateOf(item.procedure.scheduledTime)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Programar") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "${item.procedure.kind} — ${item.displayName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                DatePickerField(
+                    label = "Fecha",
+                    isoDate = date,
+                    onSelect = { date = it },
+                )
+                TimePickerField(
+                    label = "Hora (opcional)",
+                    time = time,
+                    onSelect = { time = it },
+                )
+            }
+        },
+        confirmButton = {
+            val picked = date
+            TextButton(
+                enabled = picked != null,
+                onClick = { if (picked != null) onConfirm(picked, time) },
+            ) { Text("Programar", color = MapsBlue) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
 }
 
 /** Buscador flotante estilo Maps: filtra cama, paciente o procedimiento. */
@@ -538,53 +643,218 @@ private fun DayDots(
     }
 }
 
-/** Panel: el Kanban actual, intacto (responsivo ancho/teléfono como siempre). */
+/**
+ * Estado del arrastre de tarjetas (long-press), compartido por el Panel
+ * ancho y el pager del teléfono. Las coordenadas son de la raíz
+ * (`boundsInRoot` / `localToRoot`): el hit-test de columnas y el fantasma
+ * usan el mismo sistema.
+ */
+private class BoardDragState {
+    /** Tarjeta que se arrastra, o null si no hay arrastre. */
+    var dragging by mutableStateOf<BoardItem?>(null)
+        private set
+
+    /** Posición del dedo en coordenadas de la raíz. */
+    var pointerOffset by mutableStateOf(Offset.Zero)
+        private set
+
+    /** Columna bajo el dedo, o null si no hay ninguna. */
+    var targetColumn by mutableStateOf<BoardColumn?>(null)
+        private set
+
+    val isDragging: Boolean get() = dragging != null
+
+    /** Límites de cada columna visible, en coordenadas de la raíz. */
+    val columnBounds = mutableStateMapOf<BoardColumn, Rect>()
+
+    /** Hasta cuándo se ignoran los toques (clic justo tras soltar). */
+    private var clickGuardUntil by mutableLongStateOf(0L)
+
+    fun start(item: BoardItem, rootOffset: Offset) {
+        dragging = item
+        pointerOffset = rootOffset
+        targetColumn = hitTest(rootOffset)
+    }
+
+    fun move(rootOffset: Offset) {
+        if (dragging == null) return
+        pointerOffset = rootOffset
+        targetColumn = hitTest(rootOffset)
+    }
+
+    /**
+     * Suelta: devuelve (id, columna destino) si hay que mover, o null si se
+     * soltó fuera de una columna o sobre la columna de origen. El clic
+     * queda suprimido un instante para no abrir nada por accidente.
+     */
+    fun end(): Pair<String, BoardColumn>? {
+        val item = dragging
+        val target = targetColumn
+        dragging = null
+        targetColumn = null
+        clickGuardUntil = System.currentTimeMillis() + 350L
+        if (item == null) return null
+        val from = BoardColumn.entries.firstOrNull { it.state == item.procedure.status }
+            ?: return null
+        val dest = dropTargetFor(from, target) ?: return null
+        return item.procedure.id to dest
+    }
+
+    fun cancel() {
+        dragging = null
+        targetColumn = null
+    }
+
+    fun isClickSuppressed(): Boolean = System.currentTimeMillis() < clickGuardUntil
+
+    private fun hitTest(offset: Offset): BoardColumn? =
+        columnBounds.entries.firstOrNull { (_, rect) -> rect.contains(offset) }?.key
+}
+
+/**
+ * Panel: el Kanban actual, intacto (responsivo ancho/teléfono como siempre),
+ * ahora con arrastre long-press entre columnas y Realizado plegable.
+ */
 @Composable
 private fun BoardPanelView(
     state: BoardUiState,
     onMove: (String, BoardColumn) -> Unit,
+    onScheduleClick: (BoardItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        if (wide) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                BoardColumnView(
-                    column = BoardColumn.PROPOSED,
-                    items = state.proposed,
+    // Arrastre compartido por el layout ancho y el pager del teléfono.
+    val dragState = remember { BoardDragState() }
+    // Realizado plegable: sobrevive a rotación.
+    var doneCollapsed by rememberSaveable { mutableStateOf(false) }
+    var panelOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    val density = LocalDensity.current
+
+    val onDragStart: (BoardItem, Offset) -> Unit =
+        { item, offset -> dragState.start(item, offset) }
+    val onDragMove: (Offset) -> Unit = { dragState.move(it) }
+    val onDragEnd: () -> Unit = { dragState.end()?.let { (id, column) -> onMove(id, column) } }
+    val onDragCancel: () -> Unit = { dragState.cancel() }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { panelOriginInRoot = it.boundsInRoot().topLeft },
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val wide = maxWidth > 600.dp
+            if (wide) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    BoardColumnView(
+                        column = BoardColumn.PROPOSED,
+                        items = state.proposed,
+                        onMove = onMove,
+                        onScheduleClick = onScheduleClick,
+                        dragState = dragState,
+                        onDragStart = onDragStart,
+                        onDragMove = onDragMove,
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel,
+                        modifier = Modifier.weight(1f),
+                        scrollable = true,
+                    )
+                    BoardColumnView(
+                        column = BoardColumn.SCHEDULED,
+                        items = state.scheduled,
+                        onMove = onMove,
+                        onScheduleClick = onScheduleClick,
+                        dragState = dragState,
+                        onDragStart = onDragStart,
+                        onDragMove = onDragMove,
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel,
+                        modifier = Modifier.weight(1f),
+                        scrollable = true,
+                    )
+                    if (doneCollapsed) {
+                        CollapsedDoneStrip(
+                            count = state.done.size,
+                            onExpand = { doneCollapsed = false },
+                            onPositioned = { dragState.columnBounds[BoardColumn.DONE] = it },
+                        )
+                    } else {
+                        BoardColumnView(
+                            column = BoardColumn.DONE,
+                            items = state.done,
+                            onMove = onMove,
+                            onScheduleClick = onScheduleClick,
+                            dragState = dragState,
+                            onDragStart = onDragStart,
+                            onDragMove = onDragMove,
+                            onDragEnd = onDragEnd,
+                            onDragCancel = onDragCancel,
+                            onCollapse = { doneCollapsed = true },
+                            modifier = Modifier.weight(1f),
+                            scrollable = true,
+                        )
+                    }
+                }
+            } else {
+                // Teléfono: Kanban auténtico tipo Trello — 3 páginas de ancho
+                // completo con swipe horizontal (antes: columnas apiladas, casi
+                // idénticas a la vista Lista).
+                BoardPagerView(
+                    state = state,
                     onMove = onMove,
-                    modifier = Modifier.weight(1f),
-                    scrollable = true,
-                )
-                BoardColumnView(
-                    column = BoardColumn.SCHEDULED,
-                    items = state.scheduled,
-                    onMove = onMove,
-                    modifier = Modifier.weight(1f),
-                    scrollable = true,
-                )
-                BoardColumnView(
-                    column = BoardColumn.DONE,
-                    items = state.done,
-                    onMove = onMove,
-                    modifier = Modifier.weight(1f),
-                    scrollable = true,
+                    onScheduleClick = onScheduleClick,
+                    dragState = dragState,
+                    onDragStart = onDragStart,
+                    onDragMove = onDragMove,
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragCancel,
+                    doneCollapsed = doneCollapsed,
+                    onToggleDoneCollapsed = { doneCollapsed = !doneCollapsed },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-        } else {
-            // Teléfono: Kanban auténtico tipo Trello — 3 páginas de ancho
-            // completo con swipe horizontal (antes: columnas apiladas, casi
-            // idénticas a la vista Lista).
-            BoardPagerView(
-                state = state,
-                onMove = onMove,
-                modifier = Modifier.fillMaxSize(),
-            )
+        }
+        // Fantasma que sigue al dedo mientras se arrastra.
+        val dragged = dragState.dragging
+        if (dragged != null) {
+            val ghostWidthPx = with(density) { 280.dp.toPx() }
+            val ghostHeightPx = with(density) { 56.dp.toPx() }
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (dragState.pointerOffset.x - panelOriginInRoot.x - ghostWidthPx / 2)
+                                .roundToInt(),
+                            (dragState.pointerOffset.y - panelOriginInRoot.y - ghostHeightPx / 2)
+                                .roundToInt(),
+                        )
+                    }
+                    .width(280.dp)
+                    .shadow(12.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .padding(12.dp),
+            ) {
+                Column {
+                    Text(
+                        dragged.procedure.kind,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        dragged.displayName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -593,60 +863,142 @@ private fun BoardPanelView(
  * Panel en teléfono: Kanban real tipo Trello. Tres páginas de ancho completo
  * (Propuesto → Programado → Realizado) con desplazamiento horizontal; cada
  * página desplaza su propia lista vertical de tarjetas.
+ *
+ * Arrastre: mientras se arrastra una tarjeta el swipe del pager se apaga
+ * (`userScrollEnabled = false`) y acercar el dedo al borde izquierdo o
+ * derecho cambia de página, para soltar en otra columna.
  */
 @Composable
 private fun BoardPagerView(
     state: BoardUiState,
     onMove: (String, BoardColumn) -> Unit,
+    onScheduleClick: (BoardItem) -> Unit,
+    dragState: BoardDragState,
+    onDragStart: (BoardItem, Offset) -> Unit,
+    onDragMove: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    doneCollapsed: Boolean,
+    onToggleDoneCollapsed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pages = listOf(
-        BoardColumn.PROPOSED to state.proposed,
-        BoardColumn.SCHEDULED to state.scheduled,
-        BoardColumn.DONE to state.done,
-    )
+    // Realizado oculto = pager de 2 páginas.
+    val pages = remember(doneCollapsed, state) {
+        val all = listOf(
+            BoardColumn.PROPOSED to state.proposed,
+            BoardColumn.SCHEDULED to state.scheduled,
+            BoardColumn.DONE to state.done,
+        )
+        if (doneCollapsed) all.dropLast(1) else all
+    }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var pagerWidthPx by remember { mutableIntStateOf(0) }
+    var lastHopAt by remember { mutableLongStateOf(0L) }
+
+    // Auto-scroll de página en los bordes durante el arrastre.
+    LaunchedEffect(dragState.isDragging) {
+        if (!dragState.isDragging) return@LaunchedEffect
+        val edgePx = with(density) { 56.dp.toPx() }
+        snapshotFlow { dragState.pointerOffset }.collect { offset ->
+            val now = System.currentTimeMillis()
+            if (pagerWidthPx <= 0 || now - lastHopAt < 700L) return@collect
+            val page = pagerState.currentPage
+            if (offset.x < edgePx && page > 0) {
+                lastHopAt = now
+                scope.launch { pagerState.animateScrollToPage(page - 1) }
+            } else if (offset.x > pagerWidthPx - edgePx && page < pages.size - 1) {
+                lastHopAt = now
+                scope.launch { pagerState.animateScrollToPage(page + 1) }
+            }
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
-        // Indicador de páginas: títulos con contador, tocables.
+        // Indicador de páginas: títulos con contador, tocables + control
+        // para ocultar/mostrar Realizado.
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             pages.forEachIndexed { index, (column, items) ->
                 val selected = pagerState.currentPage == index
-                TextButton(onClick = {
-                    scope.launch { pagerState.animateScrollToPage(index) }
-                }) {
+                TextButton(
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
                     Text(
                         "${column.title} (${items.size})",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         color = if (selected) MaterialTheme.colorScheme.primary
                         else TextSecondary,
+                        maxLines = 1,
                     )
                 }
+            }
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        // Si se oculta Realizado estando en su página, primero
+                        // se vuelve a Programado: el pager no admite página
+                        // fuera de rango al cambiar el conteo.
+                        if (!doneCollapsed && pagerState.currentPage == pages.lastIndex &&
+                            pages.size == 3
+                        ) {
+                            pagerState.scrollToPage(1)
+                        }
+                        onToggleDoneCollapsed()
+                    }
+                },
+            ) {
+                Icon(
+                    if (doneCollapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                    contentDescription = if (doneCollapsed) "Mostrar Realizado"
+                    else "Ocultar Realizado",
+                    tint = TextSecondary,
+                )
             }
         }
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = !dragState.isDragging,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .onSizeChanged { pagerWidthPx = it.width },
         ) { page ->
-            val (_, items) = pages[page]
+            val (column, items) = pages[page]
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
+                    .padding(12.dp)
+                    .onGloballyPositioned {
+                        dragState.columnBounds[column] = it.boundsInRoot()
+                    },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(items, key = { it.procedure.id }) { item ->
                     ProcedureCard(
                         item = item,
                         onMove = onMove,
+                        onScheduleClick = onScheduleClick,
+                        dragState = dragState,
+                        onDragStart = onDragStart,
+                        onDragMove = onDragMove,
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+                // Hueco en el destino mientras se arrastra hacia aquí.
+                if (dragState.targetColumn == column &&
+                    dragState.dragging?.procedure?.status != column.state
+                ) {
+                    item(key = "drop-placeholder") { DropPlaceholder() }
                 }
             }
         }
@@ -658,6 +1010,7 @@ private fun BoardPagerView(
 private fun BoardListView(
     state: BoardUiState,
     onMove: (String, BoardColumn) -> Unit,
+    onScheduleClick: (BoardItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -666,9 +1019,9 @@ private fun BoardListView(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        boardSection(BoardColumn.PROPOSED, state.proposed.sortedByBed(), onMove)
-        boardSection(BoardColumn.SCHEDULED, state.scheduled.sortedByBed(), onMove)
-        boardSection(BoardColumn.DONE, state.done.sortedByBed(), onMove)
+        boardSection(BoardColumn.PROPOSED, state.proposed.sortedByBed(), onMove, onScheduleClick)
+        boardSection(BoardColumn.SCHEDULED, state.scheduled.sortedByBed(), onMove, onScheduleClick)
+        boardSection(BoardColumn.DONE, state.done.sortedByBed(), onMove, onScheduleClick)
     }
 }
 
@@ -676,6 +1029,7 @@ private fun LazyListScope.boardSection(
     column: BoardColumn,
     items: List<BoardItem>,
     onMove: (String, BoardColumn) -> Unit,
+    onScheduleClick: (BoardItem) -> Unit,
 ) {
     item(key = "header-${column.name}") {
         Text(
@@ -689,6 +1043,7 @@ private fun LazyListScope.boardSection(
         ProcedureCard(
             item = item,
             onMove = onMove,
+            onScheduleClick = onScheduleClick,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -699,6 +1054,12 @@ private fun BoardColumnView(
     column: BoardColumn,
     items: List<BoardItem>,
     onMove: (String, BoardColumn) -> Unit,
+    onScheduleClick: (BoardItem) -> Unit,
+    dragState: BoardDragState,
+    onDragStart: (BoardItem, Offset) -> Unit,
+    onDragMove: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
     modifier: Modifier = Modifier,
     /**
      * true: la columna tiene altura acotada (tablet) y puede desplazar su
@@ -707,20 +1068,52 @@ private fun BoardColumnView(
      * (IllegalStateException al medir), así que se lista con Column.
      */
     scrollable: Boolean,
+    /** Solo Realizado: plegar la columna a una franja. null = sin plegado. */
+    onCollapse: (() -> Unit)? = null,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "${column.title} (${items.size})",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+    val showPlaceholder = dragState.targetColumn == column &&
+        dragState.dragging?.procedure?.status != column.state
+    Column(
+        modifier = modifier.onGloballyPositioned {
+            dragState.columnBounds[column] = it.boundsInRoot()
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${column.title} (${items.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            if (onCollapse != null) {
+                IconButton(onClick = onCollapse) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowRight,
+                        contentDescription = "Plegar Realizado",
+                        tint = TextSecondary,
+                    )
+                }
+            }
+        }
         if (!scrollable || column == BoardColumn.DONE) {
             // Sin desplazamiento propio: lista directa.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items.forEach { item ->
-                    ProcedureCard(item = item, onMove = onMove, modifier = Modifier.fillMaxWidth())
+                    ProcedureCard(
+                        item = item,
+                        onMove = onMove,
+                        onScheduleClick = onScheduleClick,
+                        dragState = dragState,
+                        onDragStart = onDragStart,
+                        onDragMove = onDragMove,
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
+                if (showPlaceholder) DropPlaceholder()
             }
         } else {
             LazyColumn(
@@ -728,10 +1121,77 @@ private fun BoardColumnView(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(items, key = { it.procedure.id }) { item ->
-                    ProcedureCard(item = item, onMove = onMove, modifier = Modifier.fillMaxWidth())
+                    ProcedureCard(
+                        item = item,
+                        onMove = onMove,
+                        onScheduleClick = onScheduleClick,
+                        dragState = dragState,
+                        onDragStart = onDragStart,
+                        onDragMove = onDragMove,
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (showPlaceholder) {
+                    item(key = "drop-placeholder") { DropPlaceholder() }
                 }
             }
         }
+    }
+}
+
+/** Hueco que marca dónde caería la tarjeta arrastrada. */
+@Composable
+private fun DropPlaceholder(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(2.dp, MapsBlue.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .background(MapsBlue.copy(alpha = 0.08f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "Soltar aquí",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MapsBlue,
+        )
+    }
+}
+
+/**
+ * Franja estrecha de Realizado plegado (ancho): título girado con conteo.
+ * Tocar despliega. Sigue siendo destino de arrastre.
+ */
+@Composable
+private fun CollapsedDoneStrip(
+    count: Int,
+    onExpand: () -> Unit,
+    onPositioned: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .width(48.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onExpand)
+            .onGloballyPositioned { onPositioned(it.boundsInRoot()) }
+            .semantics { contentDescription = "Mostrar columna Realizado" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "Realizado ($count)",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            modifier = Modifier.rotate(-90f),
+        )
     }
 }
 
@@ -770,14 +1230,49 @@ internal fun ProcedureCard(
     item: BoardItem,
     onMove: (String, BoardColumn) -> Unit,
     modifier: Modifier = Modifier,
+    /** "Programar" abre el diálogo de fecha/hora (no mueve directo). */
+    onScheduleClick: (BoardItem) -> Unit = {},
+    /** null = sin arrastre (Lista y Calendario). */
+    dragState: BoardDragState? = null,
+    onDragStart: ((BoardItem, Offset) -> Unit)? = null,
+    onDragMove: ((Offset) -> Unit)? = null,
+    onDragEnd: (() -> Unit)? = null,
+    onDragCancel: (() -> Unit)? = null,
 ) {
     val p = item.procedure
     val column = BoardColumn.entries.firstOrNull { it.state == p.status }
     val stateColor = boardStripeColor(p.status)
     // Botones de acción más grandes (el comportamiento onMove no cambia).
     val bigButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+    // Tras soltar un arrastre, el toque inmediato se ignora: no abrir nada
+    // por accidente (p. ej. el botón que quedó bajo el dedo).
+    val clickBlocked: () -> Boolean = { dragState?.isClickSuppressed() == true }
+    val isBeingDragged = dragState?.dragging?.procedure?.id == p.id
+
+    var cardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val dragModifier = if (onDragStart != null) {
+        Modifier.pointerInput(p.id) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { local ->
+                    cardCoords?.let { coords -> onDragStart(item, coords.localToRoot(local)) }
+                },
+                onDrag = { change, _ ->
+                    change.consume()
+                    onDragMove?.invoke(
+                        cardCoords?.localToRoot(change.position) ?: Offset.Zero,
+                    )
+                },
+                onDragEnd = { onDragEnd?.invoke() },
+                onDragCancel = { onDragCancel?.invoke() },
+            )
+        }
+    } else Modifier
+
     Card(
-        modifier = modifier,
+        modifier = modifier
+            .onGloballyPositioned { cardCoords = it }
+            .then(dragModifier)
+            .graphicsLayer { alpha = if (isBeingDragged) 0.35f else 1f },
         colors = CardDefaults.cardColors(
             containerColor = if (p.status == BoardColumn.DONE.state)
                 MaterialTheme.colorScheme.surfaceVariant
@@ -845,8 +1340,34 @@ internal fun ProcedureCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
-                p.scheduledTime?.let {
-                    Text(it, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                // Prioridad + fecha/hora programada.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PriorityPill(priority = p.priority)
+                    val dateLabel = p.scheduledDate
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { shortDateLabel(it) }
+                    val timeLabel = p.scheduledTime?.takeIf { it.isNotBlank() }
+                    val dateTime = listOfNotNull(dateLabel, timeLabel).joinToString(" · ")
+                    if (dateTime.isNotEmpty()) {
+                        Text(
+                            dateTime,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                        )
+                    }
+                }
+                // Nota (1-2 líneas, elipsis).
+                p.note?.takeIf { it.isNotBlank() }?.let { note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 // Píldora de estado (mockup): Pendiente en Programado,
                 // Completado en Realizado.
@@ -867,7 +1388,7 @@ internal fun ProcedureCard(
                 when (p.status) {
                     BoardColumn.PROPOSED.state -> {
                         Button(
-                            onClick = { onMove(p.id, BoardColumn.SCHEDULED) },
+                            onClick = { if (!clickBlocked()) onScheduleClick(item) },
                             colors = ButtonDefaults.buttonColors(containerColor = MapsBlue),
                             contentPadding = bigButtonPadding,
                             modifier = Modifier.heightIn(min = 48.dp),
@@ -880,14 +1401,16 @@ internal fun ProcedureCard(
                     BoardColumn.SCHEDULED.state -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
-                                onClick = { onMove(p.id, BoardColumn.DONE) },
+                                onClick = { if (!clickBlocked()) onMove(p.id, BoardColumn.DONE) },
                                 colors = ButtonDefaults.buttonColors(containerColor = MapsBlue),
                                 contentPadding = bigButtonPadding,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text("Realizado ✓")
                             }
-                            TextButton(onClick = { onMove(p.id, BoardColumn.PROPOSED) }) {
+                            TextButton(
+                                onClick = { if (!clickBlocked()) onMove(p.id, BoardColumn.PROPOSED) },
+                            ) {
                                 Text("← Propuesto")
                             }
                         }
@@ -902,7 +1425,9 @@ internal fun ProcedureCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
-                            TextButton(onClick = { onMove(p.id, BoardColumn.SCHEDULED) }) {
+                            TextButton(
+                                onClick = { if (!clickBlocked()) onMove(p.id, BoardColumn.SCHEDULED) },
+                            ) {
                                 Text("← Programado")
                             }
                         }
@@ -910,6 +1435,30 @@ internal fun ProcedureCard(
                 }
             }
         }
+    }
+}
+
+/** Píldora de prioridad: P1 Alta en rojo, P2 Media en ámbar, P3 Baja neutra. */
+@Composable
+private fun PriorityPill(priority: ClinicalPriority) {
+    val (label, color) = when (priority) {
+        ClinicalPriority.P1 -> "P1 · Alta" to PriorityP1
+        ClinicalPriority.P2 -> "P2 · Media" to PriorityP2
+        ClinicalPriority.P3 -> "P3 · Baja" to PriorityP3
+    }
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
     }
 }
 

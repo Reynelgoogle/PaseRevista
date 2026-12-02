@@ -80,6 +80,8 @@ data class CamasUiState(
     val error: String? = null,
     val rows: List<CardRow> = emptyList(),
     val dateLabel: String = "",
+    /** Texto del buscador (filtra por cama, paciente o diagnóstico). */
+    val query: String = "",
     /** Últimos diagnósticos usados (sugerencias al editar la tarjeta). */
     val recentDiagnoses: List<String> = emptyList(),
     /** Alta pendiente de confirmación explícita por P1 abiertos. */
@@ -245,6 +247,11 @@ class CamasViewModel(
 
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
+    }
+
+    /** Buscador: la lista se filtra en la pantalla (filterCardRows). */
+    fun setQuery(query: String) {
+        _uiState.value = _uiState.value.copy(query = query)
     }
 
     fun shareCardText(row: CardRow, complete: Boolean): String =

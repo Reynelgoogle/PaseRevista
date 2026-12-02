@@ -128,6 +128,21 @@ class BoardViewModel(
         }
     }
 
+    /**
+     * Confirma "Programar" (diálogo fecha/hora): mueve a Programado y fija
+     * fecha y hora en una sola escritura. Cancelar el diálogo no llama aquí,
+     * así que no se mueve nada.
+     */
+    fun confirmSchedule(procedureId: String, date: IsoDate, time: String?) {
+        viewModelScope.launch {
+            try {
+                board.confirmSchedule(procedureId, date, time)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = e.message ?: "Error inesperado")
+            }
+        }
+    }
+
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
     }

@@ -23,6 +23,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.draw.shadow
+import com.reynelbusto.paserevista.presentation.theme.MapsBlue
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -128,4 +138,61 @@ fun ClinicalDot(color: Color, label: String, modifier: Modifier = Modifier) {
         )
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
     }
+}
+
+/**
+ * Buscador flotante compartido (Camas y Agenda; la Pizarra tiene el suyo
+ * propio en BoardScreen.kt con el mismo estilo): TextField redondeado con
+ * icono de búsqueda y ✕ para limpiar.
+ */
+@Composable
+fun FloatingSearchBar(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String = "Buscar cama, paciente…",
+    modifier: Modifier = Modifier,
+) {
+    TextField(
+        value = query,
+        onValueChange = onQuery,
+        placeholder = { Text(placeholder) },
+        leadingIcon = {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MapsBlue.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = "Buscar",
+                    tint = MapsBlue,
+                )
+            }
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQuery("") }) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Limpiar búsqueda",
+                        tint = TextSecondary,
+                    )
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .shadow(6.dp, RoundedCornerShape(28.dp)),
+    )
 }

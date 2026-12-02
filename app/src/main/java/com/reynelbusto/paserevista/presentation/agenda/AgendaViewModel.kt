@@ -56,7 +56,22 @@ data class AgendaUiState(
     val editingJourneyIds: Set<String> = emptySet(),
     /** Alta pendiente de confirmación explícita por P1 abiertos. */
     val dischargeConfirm: DischargeConfirm? = null,
+    /** Texto del buscador del timeline (cama, paciente, diagnóstico). */
+    val query: String = "",
+    /** Vista activa: Timeline (por defecto), Calendario u Hoy. */
+    val view: AgendaView = AgendaView.TIMELINE,
+    /** Hoy en ISO (para la vista Hoy y el calendario). */
+    val todayIso: String = "",
+    /** Procedimientos programados + pendientes abiertos (vista Hoy). */
+    val dueItems: List<DueItemInput> = emptyList(),
 )
+
+/** Vista de la Agenda: el timeline sigue siendo la vista por defecto. */
+enum class AgendaView(val title: String) {
+    TIMELINE("Timeline"),
+    CALENDAR("Calendario"),
+    TODAY("Hoy"),
+}
 
 /**
  * Agenda: timeline vertical de los días, lo más nuevo arriba, como hojear
@@ -79,6 +94,7 @@ class AgendaViewModel(
     private val actions = CardActions(container)
 
     private var collectJob: Job? = null
+    private var dueJob: Job? = null
     private var visibleCount = PAGE_SIZE
     private var journeys: List<Journey> = emptyList()
 
@@ -89,11 +105,23 @@ class AgendaViewModel(
 
     init {
         subscribe()
+        subscribeDue()
     }
 
     fun retry() {
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
         subscribe()
+        subscribeDue()
+    }
+
+    /** Buscador del timeline: la lista se filtra en la pantalla. */
+    fun setQuery(query: String) {
+        _uiState.value = _uiState.value.copy(query = query)
+    }
+
+    /** Cambia de vista: Timeline (por defecto), Calendario u Hoy. */
+    fun setView(view: AgendaView) {
+        _uiState.value = _uiState.value.copy(view = view)
     }
 
     private fun subscribe() {
@@ -132,6 +160,56 @@ class AgendaViewModel(
                         rowCache.remove(todayId)
                         rebuild()
                     }
+                }
+        }
+    }
+
+    /**
+     * Procedimientos programados + pendientes abiertos para la vista Hoy.
+     * Flujo aparte del timeline: un cambio en la pizarra o en un pendiente
+     * no reconstruye las secciones (que usan su propio caché).
+     * Usa los repositorios ya disponibles; sin consultas nuevas.
+     */
+    private fun subscribeDue() {
+        dueJob?.cancel()
+        dueJob = viewModelScope.launch {
+            combine(
+                container.procedureRepository.observeActiveAll(),
+                container.pendingRepository.observeOpenByService(DEFAULT_SERVICE_ID),
+            ) { procedures, pendings -> procedures to pendings }
+                .catch { /* la vista Hoy queda vacía; el timeline manda */ }
+                .collect { (procedures, pendings) ->
+                    val procItems = procedures.mapNotNull { proc ->
+                        runCatching { container.board.enrich(proc) }.getOrNull()?.let { item ->
+                            DueItemInput(
+                                id = proc.id,
+                                title = proc.kind,
+                                date = proc.scheduledDate,
+                                bed = item.bed,
+                                patientName = item.displayName,
+                                isProcedure = true,
+                                priority = proc.priority,
+                            )
+                        }
+                    }
+                    val pendItems = pendings.mapNotNull { pending ->
+                        runCatching {
+                            val patient = container.patientRepository.getPatient(pending.patientId)
+                            val card = container.caseCardRepository
+                                .findLatestByPatient(pending.patientId)
+                            val bed = card?.bed
+                            DueItemInput(
+                                id = pending.id,
+                                title = pending.description,
+                                date = pending.dueDate,
+                                bed = bed,
+                                patientName = patient?.displayName(bed) ?: "Cama ${bed ?: "—"}",
+                                isProcedure = false,
+                                priority = pending.priority,
+                            )
+                        }.getOrNull()
+                    }
+                    _uiState.value = _uiState.value.copy(dueItems = procItems + pendItems)
                 }
         }
     }
@@ -200,6 +278,7 @@ class AgendaViewModel(
                 sections = sections,
                 canLoadMore = journeys.size > visibleCount,
                 recentDiagnoses = container.caseCardRepository.recentDiagnoses(8),
+                todayIso = today,
             )
         } catch (e: Exception) {
             _uiState.value = _uiState.value.copy(
